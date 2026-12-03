@@ -10,7 +10,7 @@
 function u8(s){var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
 function go(){var k=null;try{k=localStorage.getItem(K);}catch(e){}
 if(!k){if(window.WKSYNC){w.textContent='Apro i tuoi dati…';WKSYNC.chiave().then(go);}else setTimeout(go,800);return;}
-fetch('page.enc?v=254de6c4d23b').then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(t){var d=u8(t.trim());
+fetch('page.enc?v=c5ea76353c9f').then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(t){var d=u8(t.trim());
 return crypto.subtle.importKey('raw',u8(k),'AES-GCM',false,['decrypt']).then(function(c){return crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},c,d.slice(12));});})
 .then(function(b){var h=new TextDecoder().decode(b);document.open();document.write(h);document.close();},function(){w.textContent='Non riesco ad aprire la pagina: controlla internet e riapri.';});}
 go();})();</script>
