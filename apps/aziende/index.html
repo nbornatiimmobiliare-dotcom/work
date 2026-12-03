@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Work</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Work"><meta name="theme-color" content="#1e63d6"><link rel="manifest" href="../../manifest.webmanifest"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><link rel="icon" href="../../icon-192.png">
+<script>window.WK_MODE='web';window.WK_PREFIX=["aziende-"];window.claude=window.claude||{use:function(){return Promise.resolve(null)}};</script><script src="../../sync.js"></script>
+<script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('../../sw.js').catch(function(){})});</script>
+<style>html,body{margin:0;height:100%;background:#eef2f8;font:16px Figtree,system-ui,-apple-system,sans-serif;color:#61708a}#wkw{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}</style>
+</head><body><div id="wkw">Apro…</div>
+<script>(function(){var K='wk-chiave',n=0,w=document.getElementById('wkw');
+function u8(s){var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+function go(){var k=null;try{k=localStorage.getItem(K);}catch(e){}
+if(!k){if(window.WKSYNC&&WKSYNC.email()){if(n++<30){w.textContent='Scarico i tuoi dati…';WKSYNC.pull().then(function(){setTimeout(go,400);});}else w.textContent='Non riesco a collegarmi: controlla internet e riapri.';}else setTimeout(go,800);return;}
+fetch('page.enc',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(t){var d=u8(t.trim());
+return crypto.subtle.importKey('raw',u8(k),'AES-GCM',false,['decrypt']).then(function(c){return crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},c,d.slice(12));});})
+.then(function(b){var h=new TextDecoder().decode(b);document.open();document.write(h);document.close();},function(){w.textContent='Non riesco ad aprire la pagina: controlla internet e riapri.';});}
+go();})();</script>
+</body></html>
