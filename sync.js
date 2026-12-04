@@ -106,7 +106,7 @@ return p.then(function(list){return apply(list||[]);}).then(function(ch){pulling
 var reloadT=null,booted=false,t0=Date.now(),tocco=0,inAttesa=false;
 ['scroll','touchstart','touchmove','wheel','keydown','pointerdown'].forEach(function(ev){window.addEventListener(ev,function(){tocco=Date.now();},{passive:true,capture:true});});
 function typing(){var a=document.activeElement;return a&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable);}
-function avviso(){if(document.getElementById('wk-new')||!document.body)return;css();var b=document.createElement('button');b.id='wk-new';b.type='button';b.textContent='Dati aggiornati da un altro dispositivo · Tocca per vederli';b.onclick=function(){b.remove();inAttesa=false;vaiRicarica();};document.body.appendChild(b);}
+function avviso(){if(!document.body)return;isola('Dati aggiornati',{tipo:'inf',sub:'Da un altro dispositivo · tocca per vederli',fisso:true,tocca:function(){inAttesa=false;vaiRicarica();}});return;if(document.getElementById('wk-new')||!document.body)return;css();var b=document.createElement('button');b.id='wk-new';b.type='button';b.textContent='Dati aggiornati da un altro dispositivo · Tocca per vederli';b.onclick=function(){b.remove();inAttesa=false;vaiRicarica();};document.body.appendChild(b);}
 function vaiRicarica(){try{sessionStorage.setItem('wk-sync-reload',String(Date.now()));}catch(e){}location.reload();}
 function ricarica(){clearTimeout(reloadT);if(occupato||document.getElementById('wkl')){reloadT=setTimeout(ricarica,4000);return;}
 if(Date.now()-t0>6000&&!document.hidden){inAttesa=true;avviso();return;}   /* pagina già in uso: niente salti, solo l'avviso */
@@ -130,7 +130,23 @@ function seed(){if(MODE!=='claude'||rd('wk-sync-seeded',false))return;for(var i=
 
 /* ---------- stato (pallino) e accesso ---------- */
 var st='';
-function stato(s){if(s===st&&s!=='')return;st=s;try{var b=document.getElementById('wkb');if(b)b.setAttribute('data-s',s);var d=document.getElementById('wk-dot');if(d)d.setAttribute('data-s',s);if(d)d.title=d.ariaLabel=s==='ok'?'Dati salvati nell’archivio':s==='wait'?'Salvataggio in corso…':'Non collegato: i dati restano qui e partono appena torni online';}catch(e){}}
+
+/* isola: pillola nera in alto in stile Dynamic Island */
+var isT=null,isUlt=0;
+function isola(txt,o){o=o||{};try{if(!document.body)return;var e=document.getElementById('wk-isola');
+  if(!e){var c=document.createElement('style');c.textContent='#wk-isola{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:2147483000;transform:translate(-50%,-12px) scale(.6);opacity:0;pointer-events:none;background:#000;color:#fff;border:0;border-radius:999px;min-height:36px;padding:0 16px 0 10px;display:flex;align-items:center;gap:9px;max-width:min(92vw,420px);font:600 14px/1.2 Figtree,system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28);transition:transform .38s cubic-bezier(.2,1.4,.4,1),opacity .2s}'+
+    '#wk-isola.on{transform:translate(-50%,0) scale(1);opacity:1;pointer-events:auto}#wk-isola.big{min-height:52px;padding:0 18px 0 12px;border-radius:26px}'+
+    '#wk-isola i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;font-style:normal;font-size:13px;font-weight:800}'+
+    '#wk-isola i.ok{background:#2fbf71;color:#04210f}#wk-isola i.inf{background:#e9a15b;color:#2b1a08}#wk-isola i.off{background:#5c6a64;color:#fff}'+
+    '#wk-isola span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wk-isola small{display:block;font-weight:500;font-size:12.5px;color:#b9c4bf}'+
+    '@media(prefers-reduced-motion:reduce){#wk-isola{transition:opacity .2s}}';document.head.appendChild(c);
+    e=document.createElement('button');e.type='button';e.id='wk-isola';e.setAttribute('aria-live','polite');document.body.appendChild(e);}
+  var ic=o.tipo==='off'?'!':o.tipo==='inf'?'i':'✓';e.textContent='';var i=document.createElement('i');i.className=o.tipo||'ok';i.textContent=ic;i.setAttribute('aria-hidden','true');
+  var sp=document.createElement('span');sp.textContent=txt;if(o.sub){var sm=document.createElement('small');sm.textContent=o.sub;sp.appendChild(sm);}e.append(i,sp);
+  e.classList.toggle('big',!!o.sub);e.onclick=function(){e.classList.remove('on');if(o.tocca)o.tocca();};
+  e.classList.remove('on');void e.offsetWidth;e.classList.add('on');clearTimeout(isT);if(!o.fisso)isT=setTimeout(function(){e.classList.remove('on');},o.ms||2200);}catch(x){}}
+window.WKISOLA=isola;
+function stato(s){if(s===st&&s!=='')return;var prima=st;st=s;try{if(s==='ok'&&prima==='wait'&&Date.now()-isUlt>20000&&Date.now()-t0>4000){isUlt=Date.now();isola('Salvato');}else if(s==='off'&&prima&&prima!=='off'&&prima!==''){isola('Offline',{tipo:'off',sub:'Salvo sul telefono, invio appena torna la rete',ms:3500});}else if(s==='ok'&&prima==='off'){isola('Di nuovo online',{ms:1800});}}catch(x){}try{var b=document.getElementById('wkb');if(b)b.setAttribute('data-s',s);var d=document.getElementById('wk-dot');if(d)d.setAttribute('data-s',s);if(d)d.title=d.ariaLabel=s==='ok'?'Dati salvati nell’archivio':s==='wait'?'Salvataggio in corso…':'Non collegato: i dati restano qui e partono appena torni online';}catch(e){}}
 function css(){if(document.getElementById('wkl-css'))return;var c=document.createElement('style');c.id='wkl-css';c.textContent=
 '#wkl{position:fixed;inset:0;z-index:2147483646;background:#f3f4f1;display:flex;align-items:center;justify-content:center;padding:24px;font:16px/1.45 Figtree,system-ui,-apple-system,sans-serif;color:#18201d}'+
 '#wkl form{width:100%;max-width:380px;background:#fff;border-radius:22px;padding:26px 22px;box-shadow:0 10px 40px rgba(14,38,33,.15);display:grid;gap:14px}'+
