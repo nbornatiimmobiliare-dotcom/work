@@ -7,7 +7,7 @@
 if(window.WKSYNC){if(window.WKSYNC.rinfresca)window.WKSYNC.rinfresca();return;}
 var SB='https://fpoyzadfiklmtimgqoyh.supabase.co',KEY='sb_publishable_XLKWqKIs-VKvZxmyrRI3ag_cJDicGLE',PID='fpoyzadfiklmtimgqoyh';
 var MODE=window.WK_MODE||'web',PFX=window.WK_PREFIX||[];
-var SKIP=/^(wk-sb-|wk-sync-)|-t$|^workapp-cal-vista$|^lz(Rate|Voice)$|^wk-tema$/;
+var SKIP=/^(wk-sb-|wk-sync-)|-t$|^workapp-cal-vista$|^lz(Rate|Voice)$|^wk-tema$|^wk-cerca$/;
 var PLAIN=/^(wk-push-|wk-chiave)/;   /* restano in chiaro: iscrizioni alle notifiche, agenda dei promemoria, chiave chiusa */
 var ENC='enc1:',DEL='\u0000eliminato',KW='wk-chiave-w',KL='wk-chiave';
 var LS;try{LS=window.localStorage;LS.getItem('x');}catch(e){return;}
