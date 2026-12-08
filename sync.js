@@ -253,6 +253,103 @@ function devUI(){var set=document.getElementById('set');if(!set||set.dataset.wkd
   if(set.classList.contains('on'))drawDev();}
 setInterval(devUI,1000);
 
+/* Obiettivi semplici + widget (solo nell'app indipendente; dentro Claude sono già nella pagina) */
+if(MODE==='web'){
+/* ===== Obiettivi semplici, collegati al Calendario (ferie, feste e weekend non contano) + widget ===== */
+(function(){
+var OK='workapp-obiettivi';
+var LAB={cont:'Contatti',not:'Notizie',nuovi:'Nuovi contatti',req:'Richieste',val:'Valutazioni',inc:'Incarichi',vis:'Visite',prop:'Immobili proposti'};
+var KS=['cont','not','val','inc','vis','nuovi','req','prop'];
+var DEF={cont:240,not:40,val:5,inc:2,vis:0,nuovi:0,req:0,prop:0};
+var MESI=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+function J(k,d){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v}catch(e){return d}}
+function salva(k,v){try{localStorage.setItem(k,v);localStorage.setItem(k+'-t',String(Date.now()))}catch(e){}}
+function ds(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function pd(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])}
+function oggi(){var n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())}
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+/* impostazioni: obiettivi del mese e widget */
+function conf(){var c=J(OK,null);if(!c||!c.g){var old=(J('crm-immo-goals-v2',{})||{}).m||{},g={};KS.forEach(function(k){g[k]=DEF[k]?(+old[k]>0?+old[k]:DEF[k]):0});c={g:g,w:true}}c.g=c.g||{};if(c.w==null)c.w=true;return c}
+/* giorni che non contano: weekend, feste nazionali, ferie nel Calendario */
+function pasqua(y){var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),gi=((h+l-7*m+114)%31)+1;return new Date(y,mo-1,gi)}
+var FESTE={'01-01':'Capodanno','01-06':'Epifania','04-25':'Festa della Liberazione','05-01':'Festa dei lavoratori','06-02':'Festa della Repubblica','08-15':'Ferragosto','11-01':'Ognissanti','12-08':'Immacolata','12-25':'Natale','12-26':'Santo Stefano'};
+function ferie(){var c=J('workapp-cal',{})||{};return (c.ev||[]).filter(function(e){return e&&e.d&&(e.c==='fer'||/\bferie\b|vacanz/i.test(e.t||''))})}
+function libero(D,F){var w=D.getDay();if(w===0)return 'domenica';if(w===6)return 'sabato';var k=ds(D),md=k.slice(5);if(FESTE[md])return FESTE[md];
+  var p=pasqua(D.getFullYear());p.setDate(p.getDate()+1);if(ds(p)===k)return 'Pasquetta';
+  for(var i=0;i<F.length;i++){var e=F[i],fine=e.ad&&e.e&&e.e>e.d?e.e:e.d;if(k>=e.d&&k<=fine)return 'ferie'}return ''}
+/* conteggi presi dal CMR, come prima */
+function eventi(){var data=J('crm-immo-v1',[])||[],clog=J('crm-immo-log-v1',[])||[],vis=J('crm-immo-vis-v1',[])||[],news=J('crm-immo-news-v1',[])||[],reqs=J('crm-immo-req-v1',[])||[];
+  if(!Array.isArray(data))data=data.contacts||data.list||[];var T=ds(oggi()),ev={cont:[],not:[],nuovi:[],req:[],val:[],inc:[],vis:[],prop:[]},seen={};
+  clog.forEach(function(x){var k=x.id+'|'+x.d;if(!seen[k]){seen[k]=1;ev.cont.push(x.d)}});
+  data.forEach(function(c){if(c.last){var k=c.id+'|'+c.last;if(!seen[k]){seen[k]=1;ev.cont.push(c.last)}}var n=Number(c.id);if(n>1e12)ev.nuovi.push(ds(new Date(n)));
+    if(c.vdata&&c.vdata<=T)ev.val.push(c.vdata);if(c.iini&&c.iini<=T)ev.inc.push(c.iini);if(c.ndate&&c.ndate<=T)ev.not.push(c.ndate)});
+  vis.forEach(function(v){if(v.date&&v.date<=T&&(v.kind||'Visita immobile')==='Visita immobile')ev.vis.push(v.date)});
+  news.forEach(function(n){if(n.date)ev.not.push(n.date)});
+  reqs.forEach(function(r){if(r.date&&r.date<=T)ev.req.push(r.date);(r.prop||[]).forEach(function(x){if(x.date)ev.prop.push(x.date)})});return ev}
+function conta(a,da,a2){var n=0;a.forEach(function(d){if(d>=da&&d<=a2)n++});return n}
+/* il calcolo: obiettivo del mese diviso sui giorni lavorativi che restano */
+function calcola(){var c=conf(),T=oggi(),Ts=ds(T),y=T.getFullYear(),m=T.getMonth(),F=ferie(),ev=eventi();
+  var ini=ds(new Date(y,m,1)),fin=ds(new Date(y,m+1,0)),lav=0,fatti=0,rest=0,fer=0;
+  for(var d=new Date(y,m,1);d.getMonth()===m;d.setDate(d.getDate()+1)){var l=libero(d,F);if(l==='ferie')fer++;if(!l){lav++;if(ds(d)<Ts)fatti++;else rest++}}
+  var perso=libero(T,F),righe=[];
+  KS.forEach(function(k){var G=+c.g[k]||0;if(!G)return;var mese=conta(ev[k],ini,fin),oggiN=conta(ev[k],Ts,Ts),prima=mese-oggiN;
+    var tgt=perso?0:Math.ceil(Math.max(0,G-prima)/Math.max(1,rest)),atteso=lav?Math.ceil(G*fatti/lav-1e-9):0;
+    righe.push({k:k,G:G,mese:mese,oggi:oggiN,tgt:tgt,ritardo:Math.max(0,atteso-prima)})});
+  return {righe:righe,perso:perso,lav:lav,rest:rest,fer:fer,c:c,F:F,T:T}}
+var CSS='.obx{display:grid;gap:12px;padding:0 14px}.obx h3{margin:0}.obxh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.obxh small{color:#5c6a64;font-size:13px}'
+ +'.obr{display:grid;gap:6px;padding:8px 0;border-top:1px solid #eef0eb}.obr:first-of-type{border-top:0}.obrl{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:16px}.obrl b{font-weight:700}.obrl span{font:800 20px Figtree,sans-serif;color:#16423a;font-variant-numeric:tabular-nums}.obrl span small{font-size:14px;color:#5c6a64;font-weight:600}'
+ +'.obb{height:10px;border-radius:99px;background:#e2e6df;overflow:hidden}.obb i{display:block;height:100%;background:#16423a;border-radius:99px}.obr.ok .obb i{background:#1d7a4a}.obr.ok .obrl span{color:#1d7a4a}'
+ +'.obst{font-size:13px;color:#5c6a64}.obst.late{color:#a33a12;font-weight:700}.obst.ok{color:#1d7a4a;font-weight:700}'
+ +'.oblib{background:#eef2ef;border-radius:14px;padding:14px;font:600 15px Figtree,sans-serif;color:#16423a}'
+ +'.obset{display:grid;grid-template-columns:1fr 96px;gap:8px 12px;align-items:center}.obset label{font:500 15px Figtree,sans-serif}.obset input{border:1.5px solid #d6dbd7;border-radius:10px;min-height:44px;padding:0 10px;font:16px Figtree,sans-serif;text-align:right;background:#fff;color:#18201d;width:100%}'
+ +'.obfer{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:14px;border-top:1px solid #eef0eb}.obfer:first-child{border-top:0}.obfer small{color:#5c6a64}'
+ +'#obiw{align-items:stretch;gap:10px;padding:10px 10px 10px 14px}#obiw[hidden]{display:none}.obwh{flex:1;display:grid;gap:6px;border:0;background:none;color:#fff;text-align:left;cursor:pointer;padding:2px 0;min-width:0;font-family:Figtree,sans-serif;border-radius:14px}.obwh:focus-visible{outline:2px solid #fff;outline-offset:2px}'
+ +'.obwt{font:800 11px Figtree,sans-serif;letter-spacing:.06em;color:#ffd27a;text-transform:uppercase}.obwr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;font:600 14px/1.2 Figtree,sans-serif}.obwr em{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums}.obwr.ok em{color:#8ff0b8}'
+ +'.obwb{grid-column:1/-1;height:5px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden}.obwb i{display:block;height:100%;background:#ffd27a}.obwr.ok .obwb i{background:#8ff0b8}.obwm{font:500 13px/1.3 Figtree,sans-serif;opacity:.9}'
+ +'@media(min-width:900px) and (min-height:600px){.screen{grid-template-rows:auto auto auto auto auto 1fr auto auto!important;grid-template-areas:"st st" "clock apps" "wid apps" "oggi apps" "obi apps" "sp apps" "dock dock" "bar bar"!important}#obiw{grid-area:obi;margin:16px 0 0 52px;padding:16px 14px 16px 18px}.obwr{font-size:15px}}';
+function $(i){return document.getElementById(i)}
+function apri(){var a=document.querySelector('.app[data-id="obiettivi"]');if(a)a.click()}
+function apriCal(){var p=document.querySelector('#obi [data-close]');if(p)p.click();setTimeout(function(){var a=document.querySelector('.app[data-id="calendario"]');if(a)a.click()},60)}
+function widget(){var w=$('obiw');if(!w)return;var R=calcola();w.hidden=!R.c.w||!R.righe.length;if(w.hidden)return;var h='<span class="obwt">Obiettivi di oggi</span>';
+  if(R.perso)h+='<span class="obwm">Oggi '+(R.perso==='ferie'?'sei in ferie':R.perso==='sabato'||R.perso==='domenica'?'è '+R.perso:'è '+R.perso)+': non conta. Riposati!</span>';
+  else{var tutti=R.righe.every(function(r){return r.oggi>=r.tgt});R.righe.filter(function(r){return r.tgt>0}).slice(0,4).forEach(function(r){var ok=r.oggi>=r.tgt;h+='<span class="obwr'+(ok?' ok':'')+'"><span>'+LAB[r.k]+'</span><em>'+(ok?'✓ ':'')+r.oggi+' / '+r.tgt+'</em><span class="obwb"><i style="width:'+Math.min(100,Math.round(r.oggi/r.tgt*100))+'%"></i></span></span>'});
+    if(tutti)h+='<span class="obwm">Tutto fatto per oggi. Ottimo lavoro!</span>'}
+  $('obwBtn').innerHTML=h;$('obwBtn').setAttribute('aria-label','Obiettivi di oggi'+(R.perso?': giorno libero':'')+'. Apri')}
+function disegna(){var box=$('obx');if(!box)return;var R=calcola(),T=R.T,h='';
+  /* oggi */
+  h+='<div class="card"><div class="obxh"><h3>Oggi</h3><small>'+T.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})+'</small></div>';
+  if(R.perso)h+='<div class="oblib">'+(R.perso==='ferie'?'Sei in ferie':R.perso==='sabato'||R.perso==='domenica'?'Oggi è '+R.perso:'Oggi è festa: '+esc(R.perso))+'. Questo giorno non conta: gli obiettivi del mese si dividono sugli altri giorni.</div>';
+  else if(!R.righe.length)h+='<p class="hint">Nessun obiettivo: impostali qui sotto.</p>';
+  else R.righe.forEach(function(r){var ok=r.oggi>=r.tgt;h+='<div class="obr'+(ok?' ok':'')+'"><div class="obrl"><b>'+(ok?'✓ ':'')+LAB[r.k]+'</b><span>'+r.oggi+' <small>/ '+r.tgt+'</small></span></div><div class="obb"><i style="width:'+(r.tgt?Math.min(100,Math.round(r.oggi/r.tgt*100)):100)+'%"></i></div></div>'});
+  h+='</div>';
+  /* mese */
+  h+='<div class="card"><div class="obxh"><h3>'+MESI[T.getMonth()].replace(/^./,function(x){return x.toUpperCase()})+'</h3><small>'+R.rest+(R.rest===1?' giorno lavorativo rimasto':' giorni lavorativi rimasti')+'</small></div>';
+  R.righe.forEach(function(r){var ok=r.mese>=r.G;h+='<div class="obr'+(ok?' ok':'')+'"><div class="obrl"><b>'+LAB[r.k]+'</b><span>'+r.mese+' <small>/ '+r.G+'</small></span></div><div class="obb"><i style="width:'+Math.min(100,Math.round(r.mese/r.G*100))+'%"></i></div><span class="obst'+(ok?' ok':r.ritardo?' late':'')+'">'+(ok?'Raggiunto':r.ritardo?'Indietro di '+r.ritardo:'In linea')+'</span></div>'});
+  h+='<p class="hint">Contano '+R.lav+' giorni lavorativi: esclusi sabati, domeniche, feste'+(R.fer?' e '+R.fer+(R.fer===1?' giorno':' giorni')+' di ferie':' e ferie')+'.</p></div>';
+  /* ferie */
+  var Ts=ds(T),pross=R.F.filter(function(e){return (e.ad&&e.e?e.e:e.d)>=Ts}).sort(function(a,b){return a.d.localeCompare(b.d)}).slice(0,4);
+  h+='<div class="card"><h3>Ferie</h3><p class="hint">Segnale nel Calendario con un evento di tipo “Ferie” (o con “Ferie” nel titolo), anche su più giorni: quei giorni non contano.</p>';
+  pross.forEach(function(e){var a=pd(e.d),b=pd(e.ad&&e.e?e.e:e.d),f=function(d){return d.getDate()+' '+MESI[d.getMonth()].slice(0,3)};h+='<div class="obfer"><span>'+esc(e.t||'Ferie')+'</span><small>'+(e.d===ds(b)?f(a):f(a)+' – '+f(b))+'</small></div>'});
+  h+='<div class="srow"><button class="sbtn" type="button" id="obxCal">Segna le ferie nel Calendario</button></div></div>';
+  /* impostazioni */
+  h+='<div class="card"><h3>I tuoi obiettivi del mese</h3><p class="hint">Scrivi quanti ne vuoi fare in un mese: ogni giorno ti dico quanti ne servono. Metti 0 per non vederlo.</p><div class="obset">'
+   +KS.map(function(k){return '<label for="obg-'+k+'">'+LAB[k]+'</label><input id="obg-'+k+'" type="text" inputmode="numeric" data-obg="'+k+'" value="'+(+R.c.g[k]||0)+'">'}).join('')+'</div>'
+   +'<label class="tgl"><span>Widget sulla schermata Home<small>Gli obiettivi di oggi sotto l’agenda</small></span><input type="checkbox" id="obxW"'+(R.c.w?' checked':'')+'></label></div>';
+  box.innerHTML=h;
+  $('obxCal').onclick=apriCal;
+  $('obxW').onchange=function(e){var c=conf();c.w=e.target.checked;salva(OK,JSON.stringify(c));widget()};
+  box.querySelectorAll('[data-obg]').forEach(function(i){i.onchange=function(){var c=conf(),n=parseInt(String(i.value).replace(/\D/g,''),10);c.g[i.dataset.obg]=isNaN(n)?0:Math.min(n,99999);salva(OK,JSON.stringify(c));disegna();widget();if(window.WKISOLA)WKISOLA('Obiettivo salvato')}})}
+function monta(){var obi=$('obi'),scr=$('screen');if(!obi||!scr||obi.dataset.obx)return false;obi.dataset.obx='1';
+  var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
+  var ph=obi.querySelector('.ph');obi.innerHTML='';if(ph)obi.appendChild(ph);var b=document.createElement('div');b.className='obx';b.id='obx';obi.appendChild(b);
+  if(!$('obiw')){var w=document.createElement('div');w.className='wid';w.id='obiw';w.innerHTML='<button type="button" class="obwh" id="obwBtn"></button>';var dopo=$('oggiw')||$('wid');if(dopo&&dopo.parentNode===scr)dopo.after(w);else scr.insertBefore(w,$('grid'));$('obwBtn').onclick=apri}
+  document.querySelectorAll('[data-open="obi"]').forEach(function(a){a.addEventListener('click',function(){setTimeout(disegna,40)})});
+  widget();setInterval(widget,60000);window.addEventListener('storage',widget);document.addEventListener('visibilitychange',function(){if(!document.hidden)widget()});
+  window.WKOBI={disegna:disegna,widget:widget};return true}
+if(!monta()){var n=0,t=setInterval(function(){if(monta())clearInterval(t)},500)}
+})();
+}
+
 /* ---------- avvio ---------- */
 function tick(){return pull().then(push);}
 function start(){
