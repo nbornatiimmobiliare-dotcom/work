@@ -213,6 +213,46 @@ function subito(id,cb){if(furl[id])return furl[id];blob(id).then(function(b){fur
 function remove(id){return (MODE==='web'?rest('file_info?id=eq.'+encodeURIComponent(id),{method:'DELETE'}):sql('delete from public.file_info where id = '+lit(id)+' returning id')).catch(function(){});}
 window.WKFILE={upload:upload,blob:blob,subito:subito,delete:remove,pronto:pronto};
 
+/* ---------- dispositivi connessi all'account ---------- */
+var QDEV="select s.id, s.user_agent as ua, s.created_at as creato, greatest(s.created_at, s.updated_at, s.refreshed_at at time zone 'utc') as ultimo, false as attuale from auth.sessions s join auth.users u on u.id = s.user_id where lower(u.email) in (select lower(email) from public.ammessi) order by 4 desc";
+function dispositivi(){return MODE==='web'?rest('rpc/wk_dispositivi',{method:'POST',body:'{}'}):sql(QDEV);}
+function disconnetti(sid,altri){if(MODE==='web')return rest('rpc/wk_disconnetti',{method:'POST',body:JSON.stringify({sid:sid||null,altri:!!altri})});
+  return sql('delete from auth.sessions s using auth.users u where u.id = s.user_id and lower(u.email) in (select lower(email) from public.ammessi)'+(altri?'':' and s.id = '+lit(String(sid))+'::uuid')+' returning s.id');}
+/* riquadro "Dispositivi connessi" nelle Impostazioni (lo aggiunge se la pagina non ce l'ha già) */
+function dvD(s){return new Date(String(s).replace(' ','T').replace(/(\.\d{3})\d+/,'$1').replace(/\+00$/,'Z'));}
+function dvUa(u){u=String(u||'');var tel=/iPhone|Android.*Mobile/.test(u);var d=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?(tel?'Telefono Android':'Tablet Android'):/Macintosh|Mac OS X/.test(u)?'Mac':/Windows/.test(u)?'PC Windows':/Linux|CrOS/.test(u)?'Computer':'Dispositivo';
+  var b=/Claude\//.test(u)?'app Work sul computer':/EdgA?\//.test(u)?'Edge':/CriOS|Chrome\//.test(u)?'Chrome':/FxiOS|Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':/Mobile\//.test(u)?'app Work sulla Home':'';return {d:d,b:b,tel:tel||/iPad|Android/.test(u)};}
+function dvQuando(s){var t=dvD(s),m=(Date.now()-t)/6e4;if(isNaN(t))return'';if(m<60)return 'attivo nell’ultima ora';var o=t.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}),g=new Date(),ieri=new Date(g.getFullYear(),g.getMonth(),g.getDate()-1);
+  if(t.toDateString()===g.toDateString())return 'ultimo uso oggi alle '+o;if(t.toDateString()===ieri.toDateString())return 'ultimo uso ieri alle '+o;return 'ultimo uso il '+t.toLocaleDateString('it-IT',{day:'numeric',month:'short'})+' alle '+o;}
+function dvIco(tel){return tel?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';}
+function dvConf(b,txt,go){if(b.dataset.ok!=='1'){var t0=b.textContent;b.dataset.ok='1';b.textContent=txt;setTimeout(function(){if(b.isConnected){b.dataset.ok='';b.textContent=t0;}},4000);return;}b.disabled=true;go();}
+function dvMsg(t){if(window.WKISOLA)window.WKISOLA(t);}
+var dvBusy=false;
+function drawDev(){var box=document.getElementById('p-dev'),bb=document.getElementById('p-devb');if(!box||dvBusy)return;dvBusy=true;box.innerHTML='<p class="hint">Controllo i dispositivi…</p>';bb.textContent='';
+  dispositivi().then(function(L){dvBusy=false;L=L||[];box.textContent='';var web=MODE==='web';
+    if(!web){var p0=document.createElement('p');p0.className='hint';p0.textContent='Qui sei dentro Claude: questa app è collegata con il tuo account Claude e non compare nell’elenco. Sotto vedi l’app Work su telefono e computer.';box.appendChild(p0);}
+    if(!L.length){var p1=document.createElement('p');p1.className='hint';p1.textContent='Nessun dispositivo connesso all’app Work.';box.appendChild(p1);}
+    L.forEach(function(x){var u=dvUa(x.ua),row=document.createElement('div');row.className='crow';var ic=document.createElement('span');ic.className='dvic';ic.innerHTML=dvIco(u.tel);
+      var tx=document.createElement('div');tx.className='ctx';var b=document.createElement('b');b.textContent=u.d+(u.b?' · '+u.b:'');if(x.attuale){var q=document.createElement('span');q.className='dvq';q.textContent='Questo';b.appendChild(q);}
+      var old=(Date.now()-dvD(x.ultimo))/864e5,sm=document.createElement('small');sm.textContent=dvQuando(x.ultimo)+(old>7?' · inattivo':'')+' · collegato dal '+dvD(x.creato).toLocaleDateString('it-IT',{day:'numeric',month:'short'});if(old>7)sm.className='dvold';tx.appendChild(b);tx.appendChild(sm);row.appendChild(ic);row.appendChild(tx);
+      if(!x.attuale){var d=document.createElement('button');d.type='button';d.className='sbtn crip';d.textContent='Disconnetti';d.setAttribute('aria-label','Disconnetti '+u.d);
+        d.onclick=function(){dvConf(d,'Tocca per confermare',function(){disconnetti(x.id).then(function(){dvMsg(u.d+' disconnesso');drawDev();},function(){dvMsg('Disconnessione non riuscita');drawDev();});});};row.appendChild(d);}
+      box.appendChild(row);});
+    var altri=L.filter(function(x){return !x.attuale;}).length;
+    if(altri>1||(!web&&altri)){var a=document.createElement('button');a.type='button';a.className='sbtn';a.textContent=web?'Disconnetti tutti gli altri':'Disconnetti tutti';
+      a.onclick=function(){dvConf(a,'Tocca di nuovo per confermare',function(){disconnetti(null,true).then(function(n){dvMsg((+n||0)+(+n===1?' dispositivo disconnesso':' dispositivi disconnessi'));drawDev();},function(){dvMsg('Disconnessione non riuscita');drawDev();});});};bb.appendChild(a);}
+    var r=document.createElement('button');r.type='button';r.className='sbtn';r.textContent='Aggiorna';r.onclick=drawDev;bb.appendChild(r);
+  },function(){dvBusy=false;box.innerHTML='<p class="hint">Non riesco a leggere i dispositivi adesso'+(navigator.onLine?'':': sei offline')+'.</p>';var r=document.createElement('button');r.type='button';r.className='sbtn';r.textContent='Riprova';r.onclick=drawDev;bb.appendChild(r);});}
+function devUI(){var set=document.getElementById('set');if(!set||set.dataset.wkdev)return;set.dataset.wkdev='1';
+  if(document.getElementById('p-dev-c'))return;   /* la pagina ha già il suo riquadro */
+  var st=document.createElement('style');st.textContent='.dvq{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;background:#dcebe5;color:#16423a;font-size:12px;font-weight:800;vertical-align:middle}.dvic{flex:none;width:40px;height:40px;border-radius:12px;background:#eef2ef;color:#16423a;display:grid;place-items:center}.crow .ctx small.dvold{color:#a33a12}'
+    +'.crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e2e6df}.crow .ctx{flex:1;min-width:0;display:flex;flex-direction:column}.crow .ctx b{font-weight:700}.crow .ctx small{color:#5c6a64;font-size:12.5px;line-height:1.3}.crow .crip{flex:none;min-height:40px}';document.head.appendChild(st);
+  var c=document.createElement('div');c.className='card';c.id='p-dev-c';c.innerHTML='<h3>Dispositivi connessi</h3><p class="hint">Dove è aperto il tuo account Work. Se ne vedi uno che non riconosci, disconnettilo: dovrà rientrare con email e password (esce entro un’ora al massimo).</p><div id="p-dev"></div><div class="srow" id="p-devb"></div>';
+  var pb=set.querySelector('.pb'),cards=pb?pb.querySelectorAll('.card'):[],last=cards.length?cards[cards.length-1]:null;if(!pb)return;if(last)pb.insertBefore(c,last);else pb.appendChild(c);
+  document.querySelectorAll('[data-open="set"]').forEach(function(b){b.addEventListener('click',function(){setTimeout(drawDev,30);});});
+  if(set.classList.contains('on'))drawDev();}
+setInterval(devUI,1000);
+
 /* ---------- avvio ---------- */
 function tick(){return pull().then(push);}
 function start(){
@@ -224,6 +264,6 @@ window.addEventListener('online',tick);window.addEventListener('pagehide',push);
 window.WKSYNC={pull:pull,push:push,stato:function(){return st;},email:function(){return sess&&sess.email;},
 chiave:function(){if(haKey())return Promise.resolve();return new Promise(function(r){attesaChiave.push(r);if(MODE==='web'&&!sess)return;tick();});},
 rinfresca:function(){if(document.body)pallino();else document.addEventListener('DOMContentLoaded',pallino);},
-esci:function(){setSess(null);oRem.call(LS,'wk-sync-since');oRem.call(LS,KL);showLogin();},mode:MODE};
+esci:function(){setSess(null);oRem.call(LS,'wk-sync-since');oRem.call(LS,KL);showLogin();},mode:MODE,dispositivi:dispositivi,disconnetti:disconnetti,devUI:drawDev};
 start();
 })();
