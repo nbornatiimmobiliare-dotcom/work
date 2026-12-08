@@ -292,20 +292,21 @@ var PER='m',PN={w:'Settimana',m:'Mese',q:'Trimestre',s:'Semestre',a:'Anno'},PX={
 function range(p,T){var y=T.getFullYear(),m=T.getMonth();if(p==='w'){var a=new Date(y,m,T.getDate()-((T.getDay()+6)%7));return [a,new Date(a.getFullYear(),a.getMonth(),a.getDate()+6)]}
   var n=PX[p]||1,s0=Math.floor(m/n)*n;return [new Date(y,s0,1),new Date(y,s0+n,0)]}
 function giorni(a,b,Ts,F){var lav=0,fatti=0,fer=0;for(var d=new Date(a);d<=b;d.setDate(d.getDate()+1)){var l=libero(d,F);if(l==='ferie')fer++;if(!l){lav++;if(ds(d)<Ts)fatti++}}return {lav:lav,fatti:fatti,rest:lav-fatti,fer:fer}}
+/* obiettivo di un periodo: quello che hai scritto tu, altrimenti calcolato dal mese */
+function proprio(c,p,k){var o=c.gp&&c.gp[p];return o&&o[k]!=null&&o[k]!==''?+o[k]:null}
+function goal(p,k,c,lavP,lavM){if(p==='m')return +c.g[k]||0;var o=proprio(c,p,k);if(o!=null)return o;var Gm=+c.g[k]||0;if(!Gm)return 0;return p==='w'?Math.max(1,Math.ceil(Gm*lavP/Math.max(1,lavM))):Gm*PX[p]}
 function periodo(p,R){var T=R.T,Ts=ds(T),r=range(p,T),g=giorni(r[0],r[1],Ts,R.F),gm=giorni(new Date(T.getFullYear(),T.getMonth(),1),new Date(T.getFullYear(),T.getMonth()+1,0),Ts,R.F),ev=R.ev,ini=ds(r[0]),fin=ds(r[1]);
-  var righe=[];KS.forEach(function(k){var Gm=+R.c.g[k]||0;if(!Gm)return;var G=p==='w'?Math.max(1,Math.ceil(Gm*g.lav/Math.max(1,gm.lav))):Gm*PX[p];
-    var fatto=conta(ev[k],ini,fin),oggiN=conta(ev[k],Ts,Ts),atteso=g.lav?Math.ceil(G*g.fatti/g.lav-1e-9):0;righe.push({k:k,G:G,mese:fatto,ritardo:Math.max(0,atteso-(fatto-oggiN))})});
+  var righe=[];KS.forEach(function(k){var G=goal(p,k,R.c,g.lav,gm.lav);if(!G)return;
+    var fatto=conta(ev[k],ini,fin),oggiN=conta(ev[k],Ts,Ts),prima=fatto-oggiN,atteso=g.lav?Math.ceil(G*g.fatti/g.lav-1e-9):0;righe.push({k:k,G:G,mese:fatto,oggi:oggiN,prima:prima,ritardo:Math.max(0,atteso-prima)})});
   var f=function(d){return d.getDate()+' '+MESI[d.getMonth()].slice(0,3)},tit=p==='w'?f(r[0])+' – '+f(r[1]):p==='m'?MESI[T.getMonth()]:p==='a'?String(T.getFullYear()):f(r[0])+' – '+f(r[1]);
   return {righe:righe,g:g,tit:tit.replace(/^./,function(x){return x.toUpperCase()})}}
 /* il calcolo: obiettivo del mese diviso sui giorni lavorativi che restano */
-function calcola(){var c=conf(),T=oggi(),Ts=ds(T),y=T.getFullYear(),m=T.getMonth(),F=ferie(),ev=eventi();
-  var ini=ds(new Date(y,m,1)),fin=ds(new Date(y,m+1,0)),lav=0,fatti=0,rest=0,fer=0;
-  for(var d=new Date(y,m,1);d.getMonth()===m;d.setDate(d.getDate()+1)){var l=libero(d,F);if(l==='ferie')fer++;if(!l){lav++;if(ds(d)<Ts)fatti++;else rest++}}
-  var perso=libero(T,F),righe=[];
-  KS.forEach(function(k){var G=+c.g[k]||0;if(!G)return;var mese=conta(ev[k],ini,fin),oggiN=conta(ev[k],Ts,Ts),prima=mese-oggiN;
-    var tgt=perso?0:Math.ceil(Math.max(0,G-prima)/Math.max(1,rest)),atteso=lav?Math.ceil(G*fatti/lav-1e-9):0;
-    righe.push({k:k,G:G,mese:mese,oggi:oggiN,tgt:tgt,ritardo:Math.max(0,atteso-prima)})});
-  return {righe:righe,perso:perso,lav:lav,rest:rest,fer:fer,c:c,F:F,T:T,ev:ev}}
+function calcola(){var c=conf(),T=oggi(),Ts=ds(T),F=ferie(),ev=eventi(),perso=libero(T,F),R={c:c,T:T,F:F,ev:ev};
+  var P={};Object.keys(PN).forEach(function(p){if(p==='m'||(c.gp&&c.gp[p]&&Object.keys(c.gp[p]).some(function(k){return c.gp[p][k]!==''&&c.gp[p][k]!=null})))P[p]=periodo(p,R)});
+  var M=P.m,righe=[];KS.forEach(function(k){var tgt=0,oggiN=null,vis=false;Object.keys(P).forEach(function(p){var r=P[p].righe.find(function(x){return x.k===k});if(!r)return;
+      if(p!=='m'&&proprio(c,p,k)==null)return;vis=true;oggiN=r.oggi;if(!perso)tgt=Math.max(tgt,Math.ceil(Math.max(0,r.G-r.prima)/Math.max(1,P[p].g.rest)))});
+    if(vis)righe.push({k:k,oggi:oggiN,tgt:tgt})});
+  return {righe:righe,perso:perso,lav:M.g.lav,rest:M.g.rest,fer:M.g.fer,c:c,F:F,T:T,ev:ev}}
 var CSS='.obx{display:grid;gap:12px;padding:0 14px}.obx h3{margin:0}.obxh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.obxh small{color:#5c6a64;font-size:13px}'
  +'.obr{display:grid;gap:6px;padding:8px 0;border-top:1px solid #eef0eb}.obr:first-of-type{border-top:0}.obrl{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:16px}.obrl b{font-weight:700}.obrl span{font:800 20px Figtree,sans-serif;color:#16423a;font-variant-numeric:tabular-nums}.obrl span small{font-size:14px;color:#5c6a64;font-weight:600}'
  +'.obb{height:10px;border-radius:99px;background:#e2e6df;overflow:hidden}.obb i{display:block;height:100%;background:#16423a;border-radius:99px}.obr.ok .obb i{background:#1d7a4a}.obr.ok .obrl span{color:#1d7a4a}'
@@ -338,21 +339,25 @@ function disegna(){var box=$('obx');if(!box)return;var R=calcola(),T=R.T,h='';
   h+='<div class="card"><div class="obseg2" role="group" aria-label="Periodo">'+Object.keys(PN).map(function(k){return '<button type="button" data-obp="'+k+'" aria-pressed="'+(k===PER)+'">'+PN[k]+'</button>'}).join('')+'</div>';
   h+='<div class="obxh"><h3>'+P.tit+'</h3><small>'+P.g.rest+(P.g.rest===1?' giorno lavorativo rimasto':' giorni lavorativi rimasti')+'</small></div>';
   P.righe.forEach(function(r){var ok=r.mese>=r.G;h+='<div class="obr'+(ok?' ok':'')+'"><div class="obrl"><b>'+LAB[r.k]+'</b><span>'+r.mese+' <small>/ '+r.G+'</small></span></div><div class="obb"><i style="width:'+Math.min(100,Math.round(r.mese/r.G*100))+'%"></i></div><span class="obst'+(ok?' ok':r.ritardo?' late':'')+'">'+(ok?'Raggiunto':r.ritardo?'Indietro di '+r.ritardo:'In linea')+'</span></div>'});
-  h+='<p class="hint">Contano '+P.g.lav+' giorni lavorativi: esclusi sabati, domeniche, feste'+(P.g.fer?' e '+P.g.fer+(P.g.fer===1?' giorno':' giorni')+' di ferie':' e ferie')+'.'+(PER==='m'?'':' Obiettivo calcolato da quello del mese.')+'</p></div>';
+  h+='<p class="hint">Contano '+P.g.lav+' giorni lavorativi: esclusi sabati, domeniche, feste'+(P.g.fer?' e '+P.g.fer+(P.g.fer===1?' giorno':' giorni')+' di ferie':' e ferie')+'.'+(PER==='m'?'':' Quelli che non imposti per questo periodo sono calcolati dal mese.')+'</p></div>';
+  var PS=periodo(PER,R),nomeP={w:'della settimana',m:'del mese',q:'del trimestre',s:'del semestre',a:'dell’anno'}[PER];
+  h+='<div class="card"><h3>Imposta gli obiettivi '+nomeP+'</h3><p class="hint">'+(PER==='m'?'Scrivi quanti ne vuoi fare in un mese. Metti 0 per non vederlo.':'Scrivi quanti ne vuoi fare. Lascia vuoto per calcolarlo dal mese, metti 0 per non vederlo in questo periodo.')+' Per cambiare periodo usa i tasti sopra.</p><div class="obset">'
+   +KS.map(function(k){var v=PER==='m'?(+R.c.g[k]||0):proprio(R.c,PER,k),aut=PER==='m'?'':String(goal(PER,k,{g:R.c.g},PS.g.lav,giorni(new Date(T.getFullYear(),T.getMonth(),1),new Date(T.getFullYear(),T.getMonth()+1,0),ds(T),R.F).lav)||0);
+     return '<label for="obg-'+k+'">'+LAB[k]+'</label><input id="obg-'+k+'" type="text" inputmode="numeric" data-obg="'+k+'" value="'+(v==null?'':v)+'"'+(aut?' placeholder="'+aut+' auto"':'')+'>'}).join('')+'</div>'
+   +'<label class="tgl"><span>Widget sulla schermata Home<small>Gli obiettivi di oggi sotto l’agenda</small></span><input type="checkbox" id="obxW"'+(R.c.w?' checked':'')+'></label></div>';
   /* ferie */
   var Ts=ds(T),pross=R.F.filter(function(e){return (e.ad&&e.e?e.e:e.d)>=Ts}).sort(function(a,b){return a.d.localeCompare(b.d)}).slice(0,4);
   h+='<div class="card"><h3>Ferie</h3><p class="hint">Segnale nel Calendario con un evento di tipo “Ferie” (o con “Ferie” nel titolo), anche su più giorni: quei giorni non contano.</p>';
   pross.forEach(function(e){var a=pd(e.d),b=pd(e.ad&&e.e?e.e:e.d),f=function(d){return d.getDate()+' '+MESI[d.getMonth()].slice(0,3)};h+='<div class="obfer"><span>'+esc(e.t||'Ferie')+'</span><small>'+(e.d===ds(b)?f(a):f(a)+' – '+f(b))+'</small></div>'});
   h+='<div class="srow"><button class="sbtn" type="button" id="obxCal">Segna le ferie nel Calendario</button></div></div>';
   /* impostazioni */
-  h+='<div class="card"><h3>I tuoi obiettivi del mese</h3><p class="hint">Scrivi quanti ne vuoi fare in un mese: ogni giorno ti dico quanti ne servono. Metti 0 per non vederlo.</p><div class="obset">'
-   +KS.map(function(k){return '<label for="obg-'+k+'">'+LAB[k]+'</label><input id="obg-'+k+'" type="text" inputmode="numeric" data-obg="'+k+'" value="'+(+R.c.g[k]||0)+'">'}).join('')+'</div>'
-   +'<label class="tgl"><span>Widget sulla schermata Home<small>Gli obiettivi di oggi sotto l’agenda</small></span><input type="checkbox" id="obxW"'+(R.c.w?' checked':'')+'></label></div>';
   box.innerHTML=h;
   $('obxCal').onclick=apriCal;
   box.querySelectorAll('[data-obp]').forEach(function(b){b.onclick=function(){PER=b.dataset.obp;disegna()}});
   $('obxW').onchange=function(e){var c=conf();c.w=e.target.checked;salva(OK,JSON.stringify(c));widget()};
-  box.querySelectorAll('[data-obg]').forEach(function(i){i.onchange=function(){var c=conf(),n=parseInt(String(i.value).replace(/\D/g,''),10);c.g[i.dataset.obg]=isNaN(n)?0:Math.min(n,99999);salva(OK,JSON.stringify(c));disegna();widget();if(window.WKISOLA)WKISOLA('Obiettivo salvato')}})}
+  box.querySelectorAll('[data-obg]').forEach(function(i){i.onchange=function(){var c=conf(),t=String(i.value).replace(/\D/g,''),n=parseInt(t,10),k=i.dataset.obg;
+    if(PER==='m')c.g[k]=isNaN(n)?0:Math.min(n,99999);else{c.gp=c.gp||{};c.gp[PER]=c.gp[PER]||{};if(t==='')delete c.gp[PER][k];else c.gp[PER][k]=Math.min(n,999999)}
+    salva(OK,JSON.stringify(c));disegna();widget();if(window.WKISOLA)WKISOLA('Obiettivo salvato')}})}
 function monta(){var obi=$('obi'),scr=$('screen');if(!obi||!scr||obi.dataset.obx)return false;obi.dataset.obx='1';
   var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
   var ph=obi.querySelector('.ph');obi.innerHTML='';if(ph)obi.appendChild(ph);var b=document.createElement('div');b.className='obx';b.id='obx';obi.appendChild(b);
