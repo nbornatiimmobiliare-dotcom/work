@@ -80,7 +80,7 @@ function cestino(k,ov,nv){if(!CEST.test(k)||!ov||!nv)return;var c0=ov.charAt(0);
   if(!tolti.length||tolti.length>50)return;var ck='wk-cestino:'+k,L=rd(ck,[]),now=Date.now();if(!Array.isArray(L))L=[];
   tolti.forEach(function(r){var sz=0;try{sz=JSON.stringify(r.item).length;}catch(e){return;}if(sz>300000)return;L.unshift({id:now.toString(36)+Math.random().toString(36).slice(2,6),k:k,p:r.p,m:r.m,l:cLab(r.item),t:now,item:r.item});});
   L=L.filter(function(r){return now-r.t<30*864e5;}).slice(0,100);try{P.setItem.call(LS,ck,JSON.stringify(L));}catch(e){}}
-P.setItem=function(k,v){var me=this===LS,old=me?oGet.call(LS,k):null;oSet.call(this,k,v);if(me&&ok(k)&&old!==String(v)){mark(k,Date.now());if(old&&typeof k==='string'&&k.indexOf('wk-')!==0){try{cestino(k,old,String(v));}catch(e){}}}};
+P.setItem=function(k,v){var me=this===LS,old=me?oGet.call(LS,k):null;if(me&&old&&PRESET[k]){try{v=PRESET[k](old,String(v));}catch(e){}}oSet.call(this,k,v);if(me&&ok(k)&&old!==String(v)){mark(k,Date.now());if(old&&typeof k==='string'&&k.indexOf('wk-')!==0){try{cestino(k,old,String(v));}catch(e){}}}};
 P.removeItem=function(k){var me=this===LS,had=me&&oGet.call(LS,k)!=null;oRem.call(this,k);if(me&&had&&ok(k))mark(k,Date.now());};
 
 /* ---------- cifratura ---------- */
@@ -131,20 +131,28 @@ Promise.all(ks.map(function(k){var v=oGet.call(LS,k);v=v==null?DEL:v;var t=dirty
 
 /* ---------- ricezione ---------- */
 var pulling=false;
-function apply(list){var ch=[],p=Promise.resolve(),daCifrare=[];
+function apply(list){var ch=[],p=Promise.resolve(),daCifrare=[],rimanda=false;
 list.forEach(function(r){p=p.then(function(){var k=r.key,t=+r.t;if(!k||SKIP.test(k))return;
   if(r.u&&r.u>since)since=r.u;
   if(k===KL){if(!haKey()){oSet.call(LS,KL,r.v);nuovaChiave();}return;}
   if(k===KW){if(oGet.call(LS,KW)!==r.v)oSet.call(LS,KW,r.v);return;}
-  if(dirty[k]&&dirty[k]>=t)return;if((meta[k]||0)>=t)return;
+  var MG=MERGE[k];
+  if(MG){if((seen[k]||0)>=t)return;}else{if(dirty[k]&&dirty[k]>=t)return;if((meta[k]||0)>=t)return;}
   var cifrato=typeof r.v==='string'&&r.v.indexOf(ENC)===0;
   if(cifrato&&!haKey())return;   /* si rilegge quando arriva la chiave */
   return (cifrato?apriTesto(r.v):Promise.resolve(r.v)).then(function(v){
-    var cur=oGet.call(LS,k);if(v===DEL){if(cur!=null){oRem.call(LS,k);ch.push(k);}}else if(cur!==v){try{oSet.call(LS,k,v);if(oGet.call(LS,k+'-t')!=null)oSet.call(LS,k+'-t',String(t));ch.push(k);}catch(e){}}
+    var cur=oGet.call(LS,k);
+    if(MG&&v!==DEL&&cur!=null){var m=null;try{m=MG(cur,v);}catch(e){}
+      if(m!=null){seen[k]=t;
+        if(m!==cur){try{oSet.call(LS,k,m);}catch(e){}var ev={k:k,gestito:false};try{window.dispatchEvent(new CustomEvent('wk-remoto',{detail:ev}));}catch(e){}if(!ev.gestito)ch.push(k);}
+        if(m!==v){var nt=Math.max(t,dirty[k]||0,meta[k]||0)+1;meta[k]=nt;dirty[k]=nt;rimanda=true;}else{meta[k]=Math.max(meta[k]||0,t);delete dirty[k];}
+        return;}}
+    if(MG)seen[k]=t;
+    if(v===DEL){if(cur!=null){oRem.call(LS,k);ch.push(k);}}else if(cur!==v){try{oSet.call(LS,k,v);if(oGet.call(LS,k+'-t')!=null)oSet.call(LS,k+'-t',String(t));ch.push(k);}catch(e){}}
     meta[k]=t;delete dirty[k];
     if(!cifrato&&!PLAIN.test(k)&&haKey()&&ok(k))daCifrare.push([k,t]);   /* dato vecchio in chiaro: lo rimando cifrato */
   },function(){});});});
-return p.then(function(){daCifrare.forEach(function(x){var t=Math.max(x[1],meta[x[0]]||0)+1;meta[x[0]]=t;dirty[x[0]]=t;});save();wr('wk-sync-since',since);if(daCifrare.length)sched();return ch;});}
+return p.then(function(){daCifrare.forEach(function(x){var t=Math.max(x[1],meta[x[0]]||0)+1;meta[x[0]]=t;dirty[x[0]]=t;});save();wr('wk-sync-since',since);wr('wk-sync-seen',seen);if(daCifrare.length||rimanda)sched();return ch;});}
 function back(s){var d=new Date(new Date(s).getTime()-10000);return isNaN(d)?'1970-01-01T00:00:00Z':d.toISOString();}
 function pull(){if(pulling)return Promise.resolve([]);if(MODE==='web'&&!sess)return Promise.resolve([]);pulling=true;var s=back(since),p;
 if(MODE==='web')p=rest('kv?select=key,v,t,u:updated_at&updated_at=gt.'+encodeURIComponent(s)+'&order=updated_at.asc&limit=2000');
@@ -419,7 +427,109 @@ if(!monta()){var n=0,t=setInterval(function(){if(monta())clearInterval(t)},500)}
 }
 
 /* ---------- avvio ---------- */
-function tick(){return pull().then(push);}
+/* ---------- Simulatore esame: i progressi di telefono e computer si sommano, non si sovrascrivono (13/12/2026) ---------- */
+var MERGE={},PRESET={},SIMK='sim-mediatore-v1',seen=rd('wk-sync-seen',{});
+function jp(s){try{return JSON.parse(s);}catch(e){return null;}}
+function canon(o){if(Array.isArray(o))return '['+o.map(canon).join(',')+']';
+  if(o&&typeof o==='object')return '{'+Object.keys(o).sort().filter(function(k){return o[k]!==undefined;}).map(function(k){return JSON.stringify(k)+':'+canon(o[k]);}).join(',')+'}';
+  return JSON.stringify(o===undefined?null:o);}
+function senzaT(o){var c={};for(var k in o)if(k!=='t')c[k]=o[k];return canon(c);}
+function simOk(x){return !!(x&&typeof x==='object'&&typeof x.s==='string'&&/^[012]*$/.test(x.s));}
+function hd(r){var m=/^(\d+)\/(\d+)\/(\d+)\D+(\d+):(\d+)/.exec(r&&r.d||'');return m?new Date(+m[3],m[2]-1,+m[1],+m[4],+m[5]).getTime():0;}
+function inEsame(){var e=document.getElementById('exam');return !!(e&&!e.hidden);}
+function provaOk(c){return !!(c&&Array.isArray(c.ids)&&Array.isArray(c.ans));}
+function risposte(c){return provaOk(c)?c.ans.filter(function(x){return x>=0;}).length:0;}
+function stessaProva(a,b){if(canon(a.ids)!==canon(b.ids))return null;var r=JSON.parse(JSON.stringify(a));
+  for(var k=0;k<r.ans.length;k++)if(r.ans[k]<0&&b.ans&&b.ans[k]>=0)r.ans[k]=b.ans[k];
+  if(b.bf){r.bf=r.bf||{};for(var q in b.bf)if(!(q in r.bf))r.bf[q]=b.bf[q];}
+  var ta=Math.max(+a.ta||0,+b.ta||0);if(ta)r.ta=ta;return r;}
+function simMerge(A,B,preferA){
+  if(!simOk(A))return B;if(!simOk(B)||A.s.length!==B.s.length)return ((+B.t||0)>(+A.t||0)&&simOk(B))?B:A;
+  var aN=(+A.t||0)>=(+B.t||0),N=aN?A:B,O=aN?B:A,R={},k,i;
+  for(k in O)R[k]=O[k];for(k in N)R[k]=N[k];
+  /* domande: vince la risposta più recente; una domanda già fatta non torna mai "nuova" */
+  var qa=A.qt||{},qb=B.qt||{},qt={},s='';
+  for(k in qa)qt[k]=+qa[k]||0;for(k in qb)if(!(qt[k]>=+qb[k]))qt[k]=+qb[k]||0;
+  for(i=0;i<A.s.length;i++){var x=A.s[i],y=B.s[i];
+    if(x===y||y==='0')s+=x;else if(x==='0')s+=y;
+    else{var tx=+qa[i]||0,ty=+qb[i]||0;s+=tx>ty?x:ty>tx?y:N.s[i];}}
+  R.s=s;R.qt=qt;
+  R.w={};[O.w,N.w].forEach(function(w){if(w)for(k in w)R.w[k]=Math.max(R.w[k]||0,+w[k]||0);});
+  /* storico simulazioni: tutte, senza doppioni */
+  var vis={},h=[];[A.hist,B.hist].forEach(function(L){(L||[]).forEach(function(r){var key=canon(r);if(!vis[key]){vis[key]=1;h.push(r);}});});
+  h.sort(function(p,q){return hd(p)-hd(q);});R.hist=h.slice(-60);
+  ['star','allD','lz','or'].forEach(function(f){if(O[f]||N[f]){var m={};for(k in (O[f]||{}))m[k]=O[f][k];for(k in (N[f]||{}))m[k]=N[f][k];R[f]=m;}});
+  if(O.hcA||N.hcA){R.hcA={};[O.hcA,N.hcA].forEach(function(o){if(o)for(k in o)R.hcA[k]=Math.max(R.hcA[k]||0,+o[k]||0);});}
+  if(A.day&&B.day)R.day=A.day.d===B.day.d?{d:A.day.d,n:Math.max(+A.day.n||0,+B.day.n||0),goal:N.day.goal}:(A.day.d>B.day.d?A.day:B.day);
+  /* prove in corso: quella usata per ultima resta "in corso", l'altra si può riprendere */
+  var done={};[A.done,B.done].forEach(function(L){(L||[]).forEach(function(t){done[t]=1;});});
+  var cs=[];function add(c,a,loc){if(provaOk(c)&&!done[c.t0])cs.push({c:c,a:a,loc:loc});}
+  add(A.cur,+(A.cur&&A.cur.ta)||+A.t||0,preferA?1:0);add(B.cur,+(B.cur&&B.cur.ta)||+B.t||0,0);
+  add(A.alt,+(A.alt&&(A.alt.ta||A.alt.t0))||0,0);add(B.alt,+(B.alt&&(B.alt.ta||B.alt.t0))||0,0);
+  var by={};cs.forEach(function(o){var key=String(o.c.t0);var a=by[key];if(!a){by[key]=o;return;}
+    var f=(o.loc>a.loc||(o.loc===a.loc&&o.a>a.a))?o:a,sc=f===o?a:o;by[key]={c:stessaProva(f.c,sc.c)||f.c,a:Math.max(o.a,a.a),loc:Math.max(o.loc,a.loc)};});
+  var L=Object.keys(by).map(function(k){return by[k];}).sort(function(p,q){return (q.loc-p.loc)||(q.a-p.a);});
+  R.cur=L.length?L[0].c:null;R.alt=null;
+  for(i=1;i<L.length;i++)if(risposte(L[i].c)){R.alt=L[i].c;break;}
+  if(!R.alt)delete R.alt;
+  var dl=Object.keys(done).map(Number).filter(function(x){return x;}).sort(function(a,b){return a-b;}).slice(-40);if(dl.length)R.done=dl;
+  R.t=Math.max(+A.t||0,+B.t||0);if(A.mig1||B.mig1)R.mig1=1;
+  return R;}
+MERGE[SIMK]=function(cur,v){var a=jp(cur),b=jp(v);if(!simOk(a))return v;if(!simOk(b))return cur;
+  var m=simMerge(a,b,inEsame()),cm=senzaT(m);if(cm===senzaT(b))return v;if(cm===senzaT(a))return cur;return JSON.stringify(m);};
+/* a ogni salvataggio: ricorda quando hai risposto a ogni domanda e quali prove sono finite */
+PRESET[SIMK]=function(old,nv){var o=jp(old),n=jp(nv);if(!simOk(n)||!simOk(o)||o.s.length!==n.s.length)return nv;
+  var now=Date.now(),qt={},k,i;for(k in (o.qt||{}))qt[k]=+o.qt[k]||0;for(k in (n.qt||{}))qt[k]=Math.max(qt[k]||0,+n.qt[k]||0);
+  for(i=0;i<n.s.length;i++)if(n.s[i]!==o.s[i])qt[i]=now;n.qt=qt;
+  var d=(o.done||[]).concat(n.done||[]),oc=o.cur;
+  if(provaOk(oc)&&oc.t0&&!(n.cur&&n.cur.t0===oc.t0)&&!(n.alt&&n.alt.t0===oc.t0))d.push(oc.t0);
+  if(!('alt' in n)&&o.alt&&!(n.cur&&n.cur.t0===o.alt.t0))n.alt=o.alt;
+  else if(o.alt&&!n.alt&&!(n.cur&&n.cur.t0===o.alt.t0))d.push(o.alt.t0);
+  if(!n.alt)delete n.alt;
+  var u={};d=d.filter(function(t){if(!t||u[t])return false;u[t]=1;return true;}).slice(-40);if(d.length)n.done=d;
+  if(n.cur){if(!o.cur||o.cur.t0!==n.cur.t0||canon(o.cur.ans)!==canon(n.cur.ans))n.cur.ta=now;else if(o.cur.ta&&!n.cur.ta)n.cur.ta=o.cur.ta;}
+  if(!n.mig1&&o.mig1)n.mig1=o.mig1;
+  return JSON.stringify(n);};
+window.WK_SIM={unisci:simMerge,diversi:function(a,b){return senzaT(a)!==senzaT(b);}};
+/* la pagina aperta si aggiorna da sola, senza ricaricare */
+function simAggiorna(){var A=window.adopt,x=jp(oGet.call(LS,SIMK));if(typeof A!=='function'||!simOk(x)||!A(x))return false;
+  var vis=function(id){var el=document.getElementById(id);return !!(el&&!el.hidden);};
+  try{if(vis('exam')){if(typeof window.renderQ==='function')window.renderQ();}
+    else if(vis('home')){if(typeof window.renderHome==='function')window.renderHome();}
+    else if(vis('teoria')){if(typeof window.renderTeoria==='function')window.renderTeoria();}
+    if(typeof window.setSync==='function'&&x.t)window.setSync('☁ '+new Date(x.t).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}));}catch(e){}
+  altUI();return true;}
+window.addEventListener('wk-remoto',function(e){var d=e.detail;if(d&&d.k===SIMK&&simAggiorna())d.gestito=true;});
+/* riquadro "prova in corso sull'altro dispositivo" */
+function altNome(c){var n=c.cap!=null?' · capitolo '+(+c.cap+1):'';return c.lz?'Quiz della lezione':c.mode==='exam'?'Simulazione d\'esame':c.mode==='err'?'Ripasso errori':c.mode==='hc'?'Hardcore'+n:c.mode==='all'?'Tutte le domande'+n:'Esercitazione'+n;}
+function altUI(){var rc=document.getElementById('resumeCard');if(!rc||!rc.parentNode)return;var box=document.getElementById('wkAlt');
+  var x=jp(oGet.call(LS,SIMK)),a=x&&x.alt;
+  if(!provaOk(a)||!risposte(a)){if(box)box.hidden=true;return;}
+  if(!box){box=document.createElement('div');box.className='card';box.id='wkAlt';rc.parentNode.insertBefore(box,rc.nextSibling);
+    box.addEventListener('click',function(ev){var b=ev.target.closest('button');if(!b)return;var s=jp(oGet.call(LS,SIMK));if(!simOk(s)||!s.alt)return;
+      if(b.dataset.a==='r'){var c=s.cur;s.cur=s.alt;s.alt=risposte(c)?c:null;}else s.alt=null;
+      try{localStorage.setItem(SIMK,JSON.stringify(s));}catch(e){}
+      if(typeof window.adopt==='function')window.adopt(jp(oGet.call(LS,SIMK)));
+      if(typeof window.renderHome==='function')window.renderHome();altUI();
+      if(b.dataset.a==='r'){var r=document.getElementById('resume');if(r)r.click();}});}
+  box.innerHTML='<div class="hero"><div><h3>Altra prova in corso</h3><p>'+altNome(a).replace(/[<>&]/g,'')+': '+risposte(a)+' risposte su '+a.ids.length+'</p></div></div>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-a="r" style="flex:1">Riprendi questa</button><button class="btn sec" data-a="x" style="flex:1">Scarta</button></div>';
+  box.hidden=false;}
+(function(){function osserva(){var st=document.getElementById('stats');if(!st||!document.getElementById('resumeCard'))return false;
+  try{new MutationObserver(function(){altUI();}).observe(st,{childList:true});}catch(e){}altUI();return true;}
+  function prova(n){if(!osserva()&&n<20)setTimeout(function(){prova(n+1);},500);}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){prova(0);});else prova(0);})();
+/* la prima volta: rilegge i progressi dall'archivio e li unisce a quelli di questo dispositivo */
+var primoFatto=false;
+function primo(){if(primoFatto)return Promise.resolve();if(MODE==='web'&&!sess)return Promise.resolve();
+  var ks=Object.keys(MERGE).filter(function(k){return !seen[k]&&ok(k);});if(!ks.length){primoFatto=true;return Promise.resolve();}
+  var p=MODE==='web'?rest('kv?select=key,v,t,u:updated_at&key=in.('+ks.map(encodeURIComponent).join(',')+')')
+    :sql("select key,v,t,to_char(updated_at at time zone 'utc','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as u from public.kv where key in ("+ks.map(lit).join(',')+")");
+  var s0=since;
+  return p.then(function(list){return apply(list||[]);}).then(function(ch){primoFatto=haKey();since=s0;wr('wk-sync-since',since);
+    if(ch.filter(mine).length)ricarica();},function(){});}
+/* ---------- avvio ---------- */
+function tick(){return primo().then(pull).then(push);}
 function start(){
 if(document.body)pallino();else document.addEventListener('DOMContentLoaded',pallino);
 if(MODE==='claude'){getMcp().then(function(m){if(!m)return;seed();tick().then(function(){booted=true;});setInterval(function(){if(!document.hidden)tick();},60000);});}
