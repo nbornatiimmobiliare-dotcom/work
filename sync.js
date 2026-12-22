@@ -540,5 +540,6 @@ window.WKSYNC={pull:pull,push:push,stato:function(){return st;},email:function()
 chiave:function(){if(haKey())return Promise.resolve();return new Promise(function(r){attesaChiave.push(r);if(MODE==='web'&&!sess)return;tick();});},
 rinfresca:function(){if(document.body)pallino();else document.addEventListener('DOMContentLoaded',pallino);},
 esci:function(){setSess(null);oRem.call(LS,'wk-sync-since');oRem.call(LS,KL);showLogin();},mode:MODE,dispositivi:dispositivi,disconnetti:disconnetti,devUI:drawDev};
+window.WKFEED=function(since){since=String(since||'').replace(/[^0-9T:\-]/g,'').slice(0,10)||'2000-01-01';return MODE==='web'?rest('radar_delta?select=d,dati&d=gt.'+encodeURIComponent(since)+'&order=d'):sql("select d,dati from public.radar_delta where d>'"+since+"' order by d");};
 start();
 })();
