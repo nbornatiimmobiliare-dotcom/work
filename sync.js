@@ -46,6 +46,23 @@ function scan(){var d=document,body=d.getElementById('tBody');
  cmBind(box,c,function(k){var s=st(),key=c+'.'+k,on=!s[key];if(on)s[key]=1;else delete s[key];try{localStorage.setItem(LK,JSON.stringify(s));}catch(e){}cmMark(box,k,on);});}
 setInterval(scan,500);
 })();
+/* Spese (aggiunta 2/1/2027): icona nella home e nella barra delle app */
+(function(){
+if(window.WK_MODE!=='web'||window.__wkSpese)return;window.__wkSpese=1;
+var ICO="<svg class=\"ic\" viewBox=\"0 0 62 62\" aria-hidden=\"true\"><rect width=\"62\" height=\"62\" rx=\"15\" fill=\"#123f4d\"/><g fill=\"none\" stroke-width=\"9\"><circle cx=\"31\" cy=\"31\" r=\"16\" stroke=\"#f3f4f1\" pathLength=\"100\"/><circle cx=\"31\" cy=\"31\" r=\"16\" stroke=\"#f2a63b\" pathLength=\"100\" stroke-dasharray=\"30 70\" transform=\"rotate(-90 31 31)\"/><circle cx=\"31\" cy=\"31\" r=\"16\" stroke=\"#e2672e\" pathLength=\"100\" stroke-dasharray=\"20 80\" transform=\"rotate(18 31 31)\"/></g><text x=\"31\" y=\"36\" text-anchor=\"middle\" font-family=\"Figtree,system-ui,sans-serif\" font-weight=\"800\" font-size=\"14\" fill=\"#fff\">€</text></svg>";
+var inApp=/\/apps\//.test(location.pathname),qui=/\/apps\/spese\//.test(location.pathname);if(qui)return;
+function stato(){try{var s=JSON.parse(localStorage.getItem('workapp-stato')||'null');return s&&s.state||{};}catch(e){return {};}}
+function home(){var g=document.getElementById('grid'),pl=document.getElementById('plus');if(!g||!pl)return false;if(g.querySelector('[data-id=spese]'))return true;
+  if(!g.querySelector('.del'))return false;   /* aspetta che la home sia pronta */
+  var S=stato(),ord=Array.isArray(S.order)?S.order:[],nome=S.names&&S.names.spese||'Spese',a=document.createElement('a');
+  a.className='app';a.dataset.id='spese';a.dataset.orig='Spese';a.href='./apps/spese/';a.innerHTML=ICO+'<span class="lbl"></span>';a.querySelector('.lbl').textContent=nome;a.hidden=(S.hidden||[]).indexOf('spese')>=0;
+  var d=document.createElement('span');d.className='del';d.setAttribute('role','button');d.setAttribute('aria-label','Togli '+nome);d.textContent='−';a.appendChild(d);
+  var i=ord.indexOf('spese'),prima=null;if(i<0)prima=g.querySelector('[data-id=partita-iva]');else for(i--;i>=0&&!prima;i--)prima=g.querySelector('[data-id="'+String(ord[i]).replace(/["\\]/g,'')+'"]');
+  if(prima)prima.after(a);else if(ord.indexOf('spese')===0)g.prepend(a);else g.insertBefore(a,pl);return true;}
+function barra(){var w=document.querySelector('#wks .wkg');if(!w)return false;if(w.querySelector('[data-wkid=spese]'))return true;
+  var a=document.createElement('a');a.className='wkt';a.dataset.wkid='spese';a.href='../spese/';a.innerHTML=ICO.replace('class="ic"','class="wki"')+'<span></span>';var n=stato().names;a.querySelector('span').textContent=n&&n.spese||'Spese';w.appendChild(a);return true;}
+var n=0,t=setInterval(function(){if((inApp?barra():home())||++n>1200)clearInterval(t);},250);
+})();
 /* Work App — archivio comune su Supabase, cifrato.
    Modalità "web": app indipendente (accesso con email e password, chiamate dirette).
    Modalità "claude": app dentro Claude (passa dal connettore Supabase).
